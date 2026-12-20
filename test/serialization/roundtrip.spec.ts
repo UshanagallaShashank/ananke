@@ -57,9 +57,24 @@ describe("world binary serialization", () => {
     expect(loadedV2).toEqual(world);
   });
 
-  it("rejects a delta from another seed at the same tick without replacing the base", () => {
+  it("loads a v2 delta written before baseSeed was added", () => {
     resetSerializationContext();
-    const a = mkWorld(42);
+    // Uncompressed tick 0 -> 1 delta from 95fbbfb with Date.now fixed to zero.
+    const delta = Buffer.from(
+      "V0tOQQIAAAAAAAAAAAAAAAdm6HYAAAAAiwAAAHsic2NoZW1hVmVyc2lvbiI6MiwidGljayI6MSwiaW5jcmVt" +
+      "ZW50YWwiOnsiYmFzZVRpY2siOjAsImRpZmYiOnsidGljayI6MSwid29ybGRDaGFuZ2VzIjp7InRpY2siOjF9" +
+      "LCJhZGRlZCI6W10sInJlbW92ZWQiOltdLCJtb2RpZmllZCI6W119fX0=",
+      "base64",
+    );
+    const base = { seed: 42, tick: 0, entities: [] };
+    importWorldState(exportWorldState(base));
+    expect(importWorldState(delta)).toEqual({ ...base, tick: 1 });
+    expect(() => importWorldState(delta)).toThrow("incremental base tick mismatch");
+  });
+
+  it.each([0, 42])("rejects a delta from seed %i at the same tick without replacing the base", (seed) => {
+    resetSerializationContext();
+    const a = mkWorld(seed);
     const baseA = exportWorldState(a);
     a.tick++;
     const deltaA = exportWorldState(a);
@@ -70,9 +85,9 @@ describe("world binary serialization", () => {
 
     importWorldState(baseB);
     expect(() => importWorldState(deltaA)).toThrow("incremental base seed mismatch");
-    expect(importWorldState(deltaB).seed).toBe(99);
+    expect(importWorldState(deltaB)).toEqual(b);
     importWorldState(baseA);
-    expect(importWorldState(deltaA).seed).toBe(42);
+    expect(importWorldState(deltaA)).toEqual(a);
   });
 
   it("applies incremental snapshots against the previous import", () => {
