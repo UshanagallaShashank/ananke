@@ -57,6 +57,24 @@ describe("world binary serialization", () => {
     expect(loadedV2).toEqual(world);
   });
 
+  it("rejects a delta from another seed at the same tick without replacing the base", () => {
+    resetSerializationContext();
+    const a = mkWorld(42);
+    const baseA = exportWorldState(a);
+    a.tick++;
+    const deltaA = exportWorldState(a);
+    const b = mkWorld(99);
+    const baseB = exportWorldState(b);
+    b.tick++;
+    const deltaB = exportWorldState(b);
+
+    importWorldState(baseB);
+    expect(() => importWorldState(deltaA)).toThrow("incremental base seed mismatch");
+    expect(importWorldState(deltaB).seed).toBe(99);
+    importWorldState(baseA);
+    expect(importWorldState(deltaA).seed).toBe(42);
+  });
+
   it("applies incremental snapshots against the previous import", () => {
     resetSerializationContext();
     const world = mkWorld(9001);
